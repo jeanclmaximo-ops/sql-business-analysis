@@ -2,6 +2,8 @@
 
 **Business case:** análise de vendas de uma empresa fictícia usando SQL (PostgreSQL).
 
+![SQL validation](https://github.com/jeanclmaximo-ops/sql-business-analysis/actions/workflows/sql-validation.yml/badge.svg)
+
 Este projeto demonstra como estruturar dados relacionais, consultar informações comerciais e transformar resultados em indicadores para apoiar decisões.
 
 > Todos os dados são sintéticos e foram criados exclusivamente para este portfólio. Não representam clientes ou operações reais.
