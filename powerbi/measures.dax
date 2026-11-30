@@ -1,0 +1,75 @@
+-- SQL Business Analysis | Power BI measures
+-- Import vw_fact_sales and vw_fact_orders from PostgreSQL.
+-- Create a Date table with the DAX expression in docs/power_bi_guide.md.
+
+Receita Bruta =
+CALCULATE(
+    SUM(vw_fact_sales[gross_revenue]),
+    vw_fact_sales[order_status] IN {"Delivered", "Processing"}
+)
+
+Pedidos Válidos =
+CALCULATE(
+    DISTINCTCOUNT(vw_fact_orders[order_id]),
+    vw_fact_orders[order_status] IN {"Delivered", "Processing"}
+)
+
+Ticket Médio =
+DIVIDE([Receita Bruta], [Pedidos Válidos])
+
+Custo Estimado =
+CALCULATE(
+    SUM(vw_fact_sales[estimated_cost]),
+    vw_fact_sales[order_status] IN {"Delivered", "Processing"}
+)
+
+Margem Bruta Estimada =
+[Receita Bruta] - [Custo Estimado]
+
+Margem Bruta % =
+DIVIDE([Margem Bruta Estimada], [Receita Bruta])
+
+Unidades Vendidas =
+CALCULATE(
+    SUM(vw_fact_sales[quantity]),
+    vw_fact_sales[order_status] IN {"Delivered", "Processing"}
+)
+
+Clientes Ativos =
+CALCULATE(
+    DISTINCTCOUNT(vw_fact_orders[customer_id]),
+    vw_fact_orders[order_status] IN {"Delivered", "Processing"}
+)
+
+Pedidos Entregues =
+CALCULATE(
+    DISTINCTCOUNT(vw_fact_orders[order_id]),
+    vw_fact_orders[order_status] = "Delivered"
+)
+
+Pedidos OTD Elegíveis =
+CALCULATE(
+    SUM(vw_fact_orders[eligible_otd_flag]),
+    vw_fact_orders[order_status] = "Delivered"
+)
+
+Pedidos no Prazo =
+CALCULATE(
+    SUM(vw_fact_orders[on_time_order_flag]),
+    vw_fact_orders[order_status] = "Delivered"
+)
+
+OTD % =
+DIVIDE([Pedidos no Prazo], [Pedidos OTD Elegíveis])
+
+Receita Mês Anterior =
+CALCULATE(
+    [Receita Bruta],
+    DATEADD('Calendario'[Date], -1, MONTH)
+)
+
+Variação Receita % =
+DIVIDE(
+    [Receita Bruta] - [Receita Mês Anterior],
+    [Receita Mês Anterior]
+)
