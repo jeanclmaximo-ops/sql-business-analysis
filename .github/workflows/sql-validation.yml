@@ -61,6 +61,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f sql/03_basic_analysis.sql
           psql -v ON_ERROR_STOP=1 -f sql/04_joins_and_ctes.sql
           psql -v ON_ERROR_STOP=1 -f sql/05_window_functions.sql
+          psql -v ON_ERROR_STOP=1 -f sql/06_dashboard_views.sql
 
       - name: Verify imported row counts
         run: |
