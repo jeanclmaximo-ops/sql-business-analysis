@@ -1,0 +1,73 @@
+name: Validate SQL project
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  postgres-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: analyst
+          POSTGRES_PASSWORD: analyst
+          POSTGRES_DB: sql_business_analysis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U analyst -d sql_business_analysis"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: analyst
+      PGPASSWORD: analyst
+      PGDATABASE: sql_business_analysis
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Create database schema
+        run: psql -v ON_ERROR_STOP=1 -f sql/01_schema.sql
+
+      - name: Import synthetic CSV datasets
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          \copy customers FROM 'data/customers.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');
+          \copy products FROM 'data/products.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');
+          \copy orders FROM 'data/orders.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');
+          \copy order_items FROM 'data/order_items.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');
+          SQL
+
+      - name: Run data quality checks
+        run: psql -v ON_ERROR_STOP=1 -f sql/02_data_quality.sql
+
+      - name: Run business analysis queries
+        run: |
+          psql -v ON_ERROR_STOP=1 -f sql/03_basic_analysis.sql
+          psql -v ON_ERROR_STOP=1 -f sql/04_joins_and_ctes.sql
+          psql -v ON_ERROR_STOP=1 -f sql/05_window_functions.sql
+
+      - name: Verify imported row counts
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "
+            SELECT
+              (SELECT COUNT(*) FROM customers) AS customers,
+              (SELECT COUNT(*) FROM products) AS products,
+              (SELECT COUNT(*) FROM orders) AS orders,
+              (SELECT COUNT(*) FROM order_items) AS order_items;
+          "
