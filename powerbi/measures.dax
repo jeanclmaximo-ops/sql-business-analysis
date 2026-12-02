@@ -1,75 +1,108 @@
--- SQL Business Analysis | Power BI measures
--- Import vw_fact_sales and vw_fact_orders from PostgreSQL.
--- Create a Date table with the DAX expression in docs/power_bi_guide.md.
+-- SQL Business Analysis | Power BI: tabelas calculadas e medidas
+--
+-- Fontes de dados (importadas do PostgreSQL):
+--   public vw_fact_sales   (nível de item de pedido)
+--   public vw_fact_orders  (nível de pedido)
+--
+-- Regra de negócio: receita e pedidos válidos consideram apenas pedidos
+-- com status "Delivered" ou "Processing". O OTD considera apenas pedidos
+-- "Delivered" marcados como elegíveis (eligible_otd_flag).
+--
+-- Filtros do relatório: Ano (Calendario) e Região (DimRegiao[Regiao]).
+-- Use SEMPRE DimRegiao[Regiao] como filtro de região; as colunas "region"
+-- das tabelas fato não propagam o filtro para a outra fato.
 
-Receita Bruta =
-CALCULATE(
-    SUM(vw_fact_sales[gross_revenue]),
-    vw_fact_sales[order_status] IN {"Delivered", "Processing"}
+-- =========================================================
+-- TABELAS CALCULADAS
+-- =========================================================
+
+Calendario = 
+ADDCOLUMNS(
+    CALENDAR(DATE(2023, 1, 1), DATE(2027, 12, 31)),
+    "Ano", YEAR([Date]),
+    "MesNumero", MONTH([Date]),
+    "Mes", FORMAT([Date], "mmm"),
+    "AnoMes", FORMAT([Date], "yyyy-MM")
 )
 
-Pedidos Válidos =
-CALCULATE(
-    DISTINCTCOUNT(vw_fact_orders[order_id]),
-    vw_fact_orders[order_status] IN {"Delivered", "Processing"}
+DimRegiao = 
+DISTINCT(
+    UNION(
+        SELECTCOLUMNS('public vw_fact_sales', "Regiao", 'public vw_fact_sales'[region]),
+        SELECTCOLUMNS('public vw_fact_orders', "Regiao", 'public vw_fact_orders'[region])
+    )
 )
 
-Ticket Médio =
-DIVIDE([Receita Bruta], [Pedidos Válidos])
+-- =========================================================
+-- MEDIDAS: FATURAMENTO E MARGEM (base: vw_fact_sales)
+-- =========================================================
 
-Custo Estimado =
+Faturamento Bruto = 
 CALCULATE(
-    SUM(vw_fact_sales[estimated_cost]),
-    vw_fact_sales[order_status] IN {"Delivered", "Processing"}
+    SUM('public vw_fact_sales'[gross_revenue]),
+    'public vw_fact_sales'[order_status] IN {"Delivered", "Processing"}
 )
 
-Margem Bruta Estimada =
-[Receita Bruta] - [Custo Estimado]
-
-Margem Bruta % =
-DIVIDE([Margem Bruta Estimada], [Receita Bruta])
-
-Unidades Vendidas =
-CALCULATE(
-    SUM(vw_fact_sales[quantity]),
-    vw_fact_sales[order_status] IN {"Delivered", "Processing"}
+-- Atenção: FORMAT devolve texto. Serve apenas para exibição em rótulos;
+-- não use em gráficos, ordenação ou cálculos.
+Faturamento Bruto (Exibição) = 
+FORMAT(
+    [Faturamento Bruto],
+    "R$ #,##0.00",
+    "pt-BR"
 )
 
-Clientes Ativos =
+Custo Estimado = 
 CALCULATE(
-    DISTINCTCOUNT(vw_fact_orders[customer_id]),
-    vw_fact_orders[order_status] IN {"Delivered", "Processing"}
+    SUM('public vw_fact_sales'[estimated_cost]),
+    'public vw_fact_sales'[order_status] IN {"Delivered", "Processing"}
 )
 
-Pedidos Entregues =
-CALCULATE(
-    DISTINCTCOUNT(vw_fact_orders[order_id]),
-    vw_fact_orders[order_status] = "Delivered"
-)
+Margem Bruta Estimada = 
+[Faturamento Bruto] - [Custo Estimado]
 
-Pedidos OTD Elegíveis =
-CALCULATE(
-    SUM(vw_fact_orders[eligible_otd_flag]),
-    vw_fact_orders[order_status] = "Delivered"
-)
-
-Pedidos no Prazo =
-CALCULATE(
-    SUM(vw_fact_orders[on_time_order_flag]),
-    vw_fact_orders[order_status] = "Delivered"
-)
-
-OTD % =
-DIVIDE([Pedidos no Prazo], [Pedidos OTD Elegíveis])
-
-Receita Mês Anterior =
-CALCULATE(
-    [Receita Bruta],
-    DATEADD('Calendario'[Date], -1, MONTH)
-)
-
-Variação Receita % =
+Margem Bruta % = 
 DIVIDE(
-    [Receita Bruta] - [Receita Mês Anterior],
-    [Receita Mês Anterior]
+    [Margem Bruta Estimada],
+    [Faturamento Bruto]
+)
+
+-- =========================================================
+-- MEDIDAS: PEDIDOS E TICKET (base: vw_fact_orders)
+-- =========================================================
+
+Pedidos Válidos = 
+CALCULATE(
+    DISTINCTCOUNT('public vw_fact_orders'[order_id]),
+    'public vw_fact_orders'[order_status] IN {"Delivered", "Processing"}
+)
+
+-- Mistura as duas tabelas fato: só é coerente porque Ano e Região
+-- chegam às duas pelas dimensões compartilhadas (ver docs/data-model.md).
+Ticket Médio = 
+DIVIDE(
+    [Faturamento Bruto],
+    [Pedidos Válidos]
+)
+
+-- =========================================================
+-- MEDIDAS: ENTREGAS NO PRAZO (OTD)
+-- =========================================================
+
+Pedidos no Prazo = 
+CALCULATE(
+    SUM('public vw_fact_orders'[on_time_order_flag]),
+    'public vw_fact_orders'[order_status] = "Delivered"
+)
+
+Pedidos OTD Elegíveis = 
+CALCULATE(
+    SUM('public vw_fact_orders'[eligible_otd_flag]),
+    'public vw_fact_orders'[order_status] = "Delivered"
+)
+
+OTD % = 
+DIVIDE(
+    [Pedidos no Prazo],
+    [Pedidos OTD Elegíveis]
 )
